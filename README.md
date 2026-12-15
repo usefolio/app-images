@@ -17,6 +17,8 @@ it, and it does not depend on an unkernel release.
 | `tools/build-mkfs.sh` | Compiles `mkfs.erofs` with zstd (unkernel reads erofs with zstd or LZMA) |
 | `tools/boot-check.mjs` | Starts an image in unkernel with no network and asks the app's server for one page |
 | `tools/guest/inittab` | The start table that unkernel needs in an image |
+| `tools/upload.sh` | Puts the files of a build into the bucket of a deployment and reads them back through its host |
+| `infra/` | The record of the infrastructure of a deployment (a bucket, its CORS rule, its host), and the scripts that make it and check it: [`infra/README.md`](infra/README.md) |
 
 ## The apps
 
@@ -55,6 +57,19 @@ For each app, on each change:
 
 The workflow keeps the image as a build file, with the name `<app>-<first 16 characters of its SHA-256>.erofs`. The
 SHA-256 is the identity of an image.
+
+## Where the images are
+
+A build of `main` puts the image into the bucket of the deployment (`tools/upload.sh`), with `<name>.json` (the
+record of the build) and `<name>.packages` (the Alpine packages that it has). Then it reads the image back through
+the host and compares the SHA-256. A file of the bucket never changes: an image that is there with the same bytes is
+left as it is, and an image that is there with other bytes fails the build.
+
+Folio's images are at `https://images.folioapps.net/<name>.erofs`. A browser page of each site can read a part of an
+image with a `Range` request. [`infra/README.md`](infra/README.md) has each thing that a deployment needs, and how to
+make it again with other names.
+
+A repository with no `DEPLOYMENT` variable (a fork, for example) builds and checks its images and puts them nowhere.
 
 ## The same commit, the same bytes
 

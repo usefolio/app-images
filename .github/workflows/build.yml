@@ -75,3 +75,13 @@ jobs:
           name: ${{ matrix.app }}-image
           path: out/
           if-no-files-found: error
+
+      # Only a build of main puts an image into the bucket, and only in a repository with a deployment
+      # (infra/README.md). A file of the bucket never changes.
+      - name: Put the image into the bucket and read it through the host
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOYMENT != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOYMENT: ${{ vars.DEPLOYMENT }}
+        run: sh tools/upload.sh "infra/$DEPLOYMENT.env" out
