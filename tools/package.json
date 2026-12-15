@@ -1,0 +1,10 @@
+{
+  "name": "app-images-tools",
+  "private": true,
+  "type": "module",
+  "description": "The check that starts an image in unkernel.",
+  "engines": { "node": ">=24.20" },
+  "dependencies": {
+    "unkernel": "0.3.0-261211-8c60aa6"
+  }
+}

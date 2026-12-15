@@ -1,0 +1,37 @@
+{
+  "name": "hyperframes",
+  "title": "HyperFrames Studio",
+  "base": {
+    "alpine": "3.25.1",
+    "arch": "aarch64",
+    "sha256": "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964"
+  },
+  "image": {
+    "uuid": "5f0110a5-5a1c-4e5f-8f00-5b1ce5000002",
+    "time": 1765000000
+  },
+  "guest": {
+    "memoryMiB": 1024,
+    "cpus": 1
+  },
+  "server": {
+    "command": "hyperframes preview --port 3002 --no-open --foreground --no-proxy --no-browser-gpu",
+    "port": 3002,
+    "stateDirs": [".hyperframes"],
+    "env": {
+      "HYPERFRAMES_NO_TELEMETRY": "1",
+      "DO_NOT_TRACK": "1",
+      "HYPERFRAMES_NO_UPDATE_CHECK": "1",
+      "HYPERFRAMES_SKIP_SKILLS": "1",
+      "HYPERFRAMES_NO_OPTIONAL_INSTALL": "1",
+      "HYPERFRAMES_NO_AUTO_INSTALL": "1"
+    }
+  },
+  "check": {
+    "prepare": "hyperframes init demo --example blank --non-interactive --skip-skills",
+    "dir": "demo",
+    "path": "/",
+    "status": 200,
+    "withinSeconds": 120
+  }
+}

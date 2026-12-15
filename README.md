@@ -1,0 +1,84 @@
+# App images
+
+Images of apps that run in the browser tab of a Folio workspace, in [unkernel](https://www.npmjs.com/package/unkernel).
+
+An image is one file: the read-only root file system of one app. It holds Alpine Linux, the programs that the app
+needs, and the app. The programs are for arm64, because unkernel runs arm64 Linux programs. An image has no kernel in
+it, and it does not depend on an unkernel release.
+
+## What is here
+
+| Path | What it is |
+| --- | --- |
+| `apps/<app>/app.json` | The base, the start command, the port, the memory, and the check of the app |
+| `apps/<app>/install.sh` | The install steps. They run as root in the new root. |
+| `apps/<app>/package.json`, `package-lock.json` | The npm packages of the app. The lock file fixes each version. |
+| `tools/build-image.sh` | Builds the image of one app |
+| `tools/build-mkfs.sh` | Compiles `mkfs.erofs` with zstd (unkernel reads erofs with zstd or LZMA) |
+| `tools/boot-check.mjs` | Starts an image in unkernel with no network and asks the app's server for one page |
+| `tools/guest/inittab` | The start table that unkernel needs in an image |
+
+## The apps
+
+| App | What it is |
+| --- | --- |
+| `hyperframes` | [HyperFrames](https://github.com/heygen-com/hyperframes) Studio (Apache-2.0), with Node.js |
+
+## Build an image
+
+On Linux on arm64, as root, with `python3` and `curl`:
+
+```sh
+sudo sh tools/build-image.sh hyperframes /tmp/work
+```
+
+The result is `/tmp/work/hyperframes.erofs`. The script prints its SHA-256.
+
+## Check an image
+
+With Node.js 24.20 or later:
+
+```sh
+cd tools && npm ci && cd ..
+node --experimental-wasm-jspi tools/boot-check.mjs hyperframes /tmp/work/hyperframes.erofs
+```
+
+The check starts the image with the memory and the CPU count of `app.json`, and with no network device. It starts the
+app's server as `app.json` says. It passes when the server answers the expected status.
+
+## What the workflow checks
+
+For each app, on each change:
+
+1. Two builds of the same commit give the same bytes.
+2. The image starts in unkernel with no network, and the app's server answers.
+
+The workflow keeps the image as a build file, with the name `<app>-<first 16 characters of its SHA-256>.erofs`. The
+SHA-256 is the identity of an image.
+
+## The same commit, the same bytes
+
+- The base is Alpine's own root for arm64, checked by its SHA-256.
+- The lock file fixes each npm package.
+- The file system has one fixed time for each file and one fixed UUID.
+
+One limit: Alpine keeps only the newest build of a package in a release branch. So a build at a later date can get a
+newer build of an Alpine package, and then a different hash. The file `<app>.packages` of a build lists the versions
+that it has.
+
+## What unkernel needs in an image
+
+unkernel puts its own start programs over the image when it starts. The image needs three small things for them:
+
+1. `/etc/inittab` with the lines of `tools/guest/inittab`.
+2. `/usr/lib/kw-distro` with a name of small letters and digits.
+3. An account `user` with the id 1000. Programs run as this account.
+
+The file system has the label `kwroot`.
+
+## Add an app
+
+1. Make `apps/<app>/` with `app.json` and `install.sh`. Copy the form of `apps/hyperframes/`.
+2. Take the SHA-256 of the base from Alpine's release page.
+3. Give the image a UUID of its own.
+4. Add the app's name to the list in `.github/workflows/build.yml`.

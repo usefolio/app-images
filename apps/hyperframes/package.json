@@ -1,0 +1,8 @@
+{
+  "name": "hyperframes-image",
+  "private": true,
+  "description": "The programs of the HyperFrames image. The lock file fixes each version.",
+  "dependencies": {
+    "hyperframes": "0.10.15"
+  }
+}

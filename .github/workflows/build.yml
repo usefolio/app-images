@@ -1,0 +1,77 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: image (${{ matrix.app }})
+    # The programs of an image are arm64, and the install steps run them.
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [hyperframes]
+    env:
+      APP: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image two times
+        run: |
+          sudo sh tools/build-image.sh "$APP" "$RUNNER_TEMP/work" a
+          sudo sh tools/build-image.sh "$APP" "$RUNNER_TEMP/work" b
+
+      - name: The two builds have the same bytes
+        run: |
+          sha256sum "$RUNNER_TEMP/work/a.erofs" "$RUNNER_TEMP/work/b.erofs"
+          cmp "$RUNNER_TEMP/work/a.erofs" "$RUNNER_TEMP/work/b.erofs"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: The image starts in unkernel with no network, and the app answers
+        run: |
+          set -o pipefail
+          cd tools && npm ci --no-audit --no-fund && cd ..
+          node --experimental-wasm-jspi tools/boot-check.mjs "$APP" "$RUNNER_TEMP/work/a.erofs" | tee "$RUNNER_TEMP/work/check.txt"
+
+      - name: Name the image by its hash
+        id: name
+        run: |
+          sha=$(sha256sum "$RUNNER_TEMP/work/a.erofs" | cut -d' ' -f1)
+          file="$APP-$(echo "$sha" | cut -c1-16).erofs"
+          mkdir -p out
+          cp "$RUNNER_TEMP/work/a.erofs" "out/$file"
+          cp "$RUNNER_TEMP/work/a.packages" "out/$APP.packages"
+          python3 - "$sha" "$file" "$APP" "$RUNNER_TEMP/work/check.txt" > "out/$APP.json" <<'EOF'
+          import json, os, sys
+          sha, file, app, check = sys.argv[1:5]
+          spec = json.load(open(f"apps/{app}/app.json"))
+          line = next(l for l in open(check) if l.startswith("{"))
+          print(json.dumps({
+              "app": app,
+              "file": file,
+              "sha256": sha,
+              "size": os.path.getsize(f"out/{file}"),
+              "commit": os.environ.get("GITHUB_SHA", ""),
+              "guest": spec["guest"],
+              "server": spec["server"],
+              "check": json.loads(line),
+          }, indent=2))
+          EOF
+          cat "out/$APP.json"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-image
+          path: out/
+          if-no-files-found: error
