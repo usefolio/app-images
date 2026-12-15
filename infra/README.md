@@ -106,6 +106,6 @@ wrangler has no command for a route with no Worker, so `setup.sh` does not make 
 | Made | 15 December 2026, with `setup.sh`; `check.sh` passes |
 | Environment `images` (6) | Made on 15 December 2026, for the branch `main` only. Its two secrets are not set yet. |
 | Variable `DEPLOYMENT` (5) | Not set yet: it is the last step, after the secrets. The image of commit `94798ab` was put by hand with `tools/upload.sh`. |
-| Route with no Worker (7) | Not made yet. It is necessary before the production Worker of the apps gets the route `*.folioapps.net/*`. Today only the staging Worker has a route (`*.dev.folioapps.net/*`), and it does not include the host. |
+| Route with no Worker (7) | Made on 15 December 2026 in the Cloudflare pages: `images.folioapps.net/*`, Worker "None". `check.sh` passes after it. The production Worker of the apps can now get the route `*.folioapps.net/*`. |
 
 One bucket serves staging and production: a file never changes, and its name has the start of its SHA-256.
