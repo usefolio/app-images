@@ -41,7 +41,7 @@ jobs:
         run: |
           set -o pipefail
           cd tools && npm ci --no-audit --no-fund && cd ..
-          node --experimental-wasm-jspi tools/boot-check.mjs "$APP" "$RUNNER_TEMP/work/a.erofs" | tee "$RUNNER_TEMP/work/check.txt"
+          node --experimental-wasm-jspi tools/boot-check.mjs "$APP" "$RUNNER_TEMP/work/a.erofs" | tee "$RUNNER_TEMP/check.txt"
 
       - name: Name the image by its hash
         id: name
@@ -51,7 +51,7 @@ jobs:
           mkdir -p out
           cp "$RUNNER_TEMP/work/a.erofs" "out/$file"
           cp "$RUNNER_TEMP/work/a.packages" "out/$APP.packages"
-          python3 - "$sha" "$file" "$APP" "$RUNNER_TEMP/work/check.txt" > "out/$APP.json" <<'EOF'
+          python3 - "$sha" "$file" "$APP" "$RUNNER_TEMP/check.txt" > "out/$APP.json" <<'EOF'
           import json, os, sys
           sha, file, app, check = sys.argv[1:5]
           spec = json.load(open(f"apps/{app}/app.json"))
