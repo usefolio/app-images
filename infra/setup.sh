@@ -4,8 +4,9 @@
 #
 #   CLOUDFLARE_ZONE_ID=<the id of ZONE_NAME> sh infra/setup.sh infra/<brand>.env
 #
-# It uses wrangler with the sign-in of the person who runs it (`npx wrangler login`), or with CLOUDFLARE_API_TOKEN
-# and CLOUDFLARE_ACCOUNT_ID. It reads and writes no secret.
+# It uses the wrangler of this folder (npm ci --ignore-scripts --prefix infra) with the sign-in of the person who
+# runs it (infra/node_modules/.bin/wrangler login), or with CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. It reads
+# and writes no secret.
 set -eu
 
 names=${1:?give the names file, for example infra/folio.env}
@@ -17,7 +18,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 case "$HOST" in *."$ZONE_NAME") ;; *) echo "HOST $HOST is not a name of the zone $ZONE_NAME" >&2; exit 2 ;; esac
 
 export WRANGLER_HIDE_BANNER=true WRANGLER_SEND_METRICS=false
-w() { npx --yes wrangler@4 "$@"; }
+# wrangler at the exact version of package-lock.json. This script downloads no program.
+[ -x "$here/node_modules/.bin/wrangler" ] || { echo "wrangler is not installed. Run: npm ci --ignore-scripts --prefix infra" >&2; exit 2; }
+w() { "$here/node_modules/.bin/wrangler" "$@"; }
 
 echo "1. The bucket $BUCKET"
 if w r2 bucket info "$BUCKET" >/dev/null 2>&1; then echo "   is there"; else w r2 bucket create "$BUCKET" >/dev/null; echo "   made"; fi

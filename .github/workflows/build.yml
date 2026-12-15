@@ -76,10 +76,34 @@ jobs:
           path: out/
           if-no-files-found: error
 
-      # Only a build of main puts an image into the bucket, and only in a repository with a deployment
-      # (infra/README.md). A file of the bucket never changes.
-      - name: Put the image into the bucket and read it through the host
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOYMENT != ''
+  # Only a build of main puts an image into the bucket, and only in a repository with a deployment
+  # (infra/README.md). This job is apart from the build on purpose: the build runs the install steps of an app as
+  # root, and it must never have the token. This job starts on a new runner, runs no step of an app, and has the
+  # secrets of the environment `images`, which only the branch main can use.
+  publish:
+    name: put the images into the bucket
+    needs: image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOYMENT != ''
+    runs-on: ubuntu-24.04
+    environment: images
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-image'
+          merge-multiple: true
+          path: out
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The exact wrangler of infra/package-lock.json, with no install script. No secret is in this step.
+      - name: Install wrangler
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix infra
+
+      - name: Put the images into the bucket and read them through the host
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

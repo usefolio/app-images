@@ -1,0 +1,8 @@
+{
+  "name": "app-images-infra",
+  "private": true,
+  "description": "The one tool of infra/setup.sh and tools/upload.sh, at one exact version. Install: npm ci --ignore-scripts --prefix infra",
+  "dependencies": {
+    "wrangler": "4.173.1"
+  }
+}

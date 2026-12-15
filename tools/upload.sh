@@ -5,8 +5,8 @@
 #
 # A file of the bucket never changes: the name of an image has the start of its SHA-256. An image that is there
 # with the same bytes is left as it is. An image that is there with other bytes fails the run.
-# It uses wrangler: with the sign-in of the person who runs it, or with CLOUDFLARE_API_TOKEN and
-# CLOUDFLARE_ACCOUNT_ID (the workflow).
+# It uses the wrangler of infra/ (npm ci --ignore-scripts --prefix infra): with the sign-in of the person who runs
+# it, or with CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (the workflow).
 set -eu
 
 names=${1:?give the names file, for example infra/folio.env}
@@ -16,7 +16,10 @@ out=${2:?give the folder of the build}
 : "${BUCKET:?BUCKET is not in the names file}" "${HOST:?HOST is not in the names file}"
 
 export WRANGLER_HIDE_BANNER=true WRANGLER_SEND_METRICS=false
-w() { npx --yes wrangler@4 "$@"; }
+# wrangler at the exact version of infra/package-lock.json. This script downloads no program.
+wrangler=$(cd "$(dirname "$0")/../infra" && pwd)/node_modules/.bin/wrangler
+[ -x "$wrangler" ] || { echo "FAIL wrangler is not installed. Run: npm ci --ignore-scripts --prefix infra" >&2; exit 1; }
+w() { "$wrangler" "$@"; }
 sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

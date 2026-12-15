@@ -14,7 +14,7 @@ A deployment is one names file, `<brand>.env`. `folio.env` is Folio's. `example.
 | 3 | A host name of the bucket (`HOST`) in a Cloudflare zone (`ZONE_NAME`), TLS 1.2 or later. Each file of the bucket is public at `https://<HOST>/<name>`. The host gives no list of the bucket. | `setup.sh` | `<brand>.env` |
 | 4 | The file `check.txt` (3 bytes) in the bucket, for `check.sh` | `setup.sh` | `setup.sh` |
 | 5 | The repository variable `DEPLOYMENT` (the name of the names file without `.env`) | a person, one time | this table |
-| 6 | The repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token can do one thing: read and write the objects of the bucket. | a person, one time | this table (the names only) |
+| 6 | The repository environment `images`, which only the branch `main` can use, with the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token can do one thing: read and write the objects of the bucket. | a person, one time | this table (the names only) |
 | 7 | Only in a zone that has a Worker on each name: a route `<HOST>/*` with no Worker (below) | a person, one time | this table |
 
 The bucket has no public `r2.dev` address, no lifecycle rule and no event. The zone has no cache rule for the host:
@@ -22,7 +22,14 @@ Cloudflare does not keep an image in its cache, and each read goes to R2.
 
 ## Make it
 
-1. Sign in: `npx wrangler login` (or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
+1. Install wrangler at the exact version of `package-lock.json`, and sign in (or set `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID`):
+
+   ```sh
+   npm ci --ignore-scripts --prefix infra
+   infra/node_modules/.bin/wrangler login
+   ```
+
 2. Copy `example.env` to `<brand>.env` and change the three names. The zone must be in the account.
 3. Run the set-up. The id of the zone is on the Overview page of the zone.
 
@@ -36,9 +43,31 @@ Cloudflare does not keep an image in its cache, and each read goes to R2.
    sh infra/check.sh infra/<brand>.env
    ```
 
-5. In the repository: set the variable `DEPLOYMENT` to `<brand>`. Make an R2 API token for the bucket with the
-   permission "Object Read & Write" (Cloudflare, R2, "Manage API tokens"), and put its token value and the account
-   id into the two secrets. Do not put them in a file.
+5. In the repository:
+   1. Make the environment `images` and permit only the branch `main` to use it:
+
+      ```sh
+      gh api -X PUT repos/<owner>/<repository>/environments/images --input infra/environment.json
+      gh api -X POST repos/<owner>/<repository>/environments/images/deployment-branch-policies -f name=main
+      ```
+
+   2. Make an R2 API token for the bucket with the permission "Object Read & Write" (Cloudflare, R2, "Manage API
+      tokens"). Put its token value and the account id into the two secrets of the environment. `gh` asks for each
+      value; do not put them in a file.
+
+      ```sh
+      gh secret set CLOUDFLARE_API_TOKEN --env images --repo <owner>/<repository>
+      gh secret set CLOUDFLARE_ACCOUNT_ID --env images --repo <owner>/<repository>
+      ```
+
+   3. Set the variable: `gh variable set DEPLOYMENT --body <brand> --repo <owner>/<repository>`.
+
+## Who has the token
+
+The build of an image runs the install steps of an app as root. The token is not in that job. The job `publish`
+starts on a new runner, runs no step of an app, installs the one tool with no install script at the exact version of
+`package-lock.json`, and only then gets the token. A build of a pull request and a build of another branch cannot use
+the environment.
 
 A second run of `setup.sh` changes nothing. A repository with no `DEPLOYMENT` variable builds and checks its images
 and puts them nowhere.
@@ -75,7 +104,8 @@ wrangler has no command for a route with no Worker, so `setup.sh` does not make 
 | Host | `images.folioapps.net` |
 | Zone | `folioapps.net` (the domain of the apps; never a name of the domain of the workspaces) |
 | Made | 15 December 2026, with `setup.sh`; `check.sh` passes |
-| Variable and secrets (5, 6) | Not set yet. The image of commit `94798ab` was put by hand with `tools/upload.sh`. |
+| Environment `images` (6) | Made on 15 December 2026, for the branch `main` only. Its two secrets are not set yet. |
+| Variable `DEPLOYMENT` (5) | Not set yet: it is the last step, after the secrets. The image of commit `94798ab` was put by hand with `tools/upload.sh`. |
 | Route with no Worker (7) | Not made yet. It is necessary before the production Worker of the apps gets the route `*.folioapps.net/*`. Today only the staging Worker has a route (`*.dev.folioapps.net/*`), and it does not include the host. |
 
 One bucket serves staging and production: a file never changes, and its name has the start of its SHA-256.

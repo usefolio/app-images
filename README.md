@@ -60,7 +60,7 @@ SHA-256 is the identity of an image.
 
 ## Where the images are
 
-A build of `main` puts the image into the bucket of the deployment (`tools/upload.sh`), with `<name>.json` (the
+A build of `main` puts the image into the bucket of the deployment (the job `publish`, `tools/upload.sh`), with `<name>.json` (the
 record of the build) and `<name>.packages` (the Alpine packages that it has). Then it reads the image back through
 the host and compares the SHA-256. A file of the bucket never changes: an image that is there with the same bytes is
 left as it is, and an image that is there with other bytes fails the build.
