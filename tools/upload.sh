@@ -28,6 +28,12 @@ trap 'rm -rf "$tmp"' EXIT
 fetch() { curl -sS -m 600 -o "$tmp/got" -w '%{http_code}' "https://$HOST/$1"; }
 put() { w r2 object put "$BUCKET/$2" --file "$1" --content-type "$3" --cache-control "public, max-age=31536000, immutable" --remote >/dev/null; }
 
+# The sign-in can write: put the 3 bytes of the check file again (infra/setup.sh made it with the same bytes). A
+# run with an image that is there writes nothing else, so this is its only proof of the token.
+printf 'ok\n' > "$tmp/check"
+w r2 object put "$BUCKET/check.txt" --file "$tmp/check" --content-type text/plain --remote >/dev/null || { echo "FAIL the sign-in cannot write to the bucket $BUCKET" >&2; exit 1; }
+echo "PASS the sign-in can write to the bucket"
+
 found=0
 for image in "$out"/*.erofs; do
   [ -f "$image" ] || continue
