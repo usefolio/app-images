@@ -65,8 +65,12 @@ Cloudflare does not keep an image in its cache, and each read goes to R2.
 ## Who has the token
 
 The build of an image runs the install steps of an app as root. The token is not in that job. The job `publish`
-starts on a new runner, runs no step of an app, installs the one tool with no install script at the exact version of
-`package-lock.json`, and only then gets the token. A build of a pull request and a build of another branch cannot use
+starts on a new runner, runs no step of an app and installs nothing: `tools/upload.sh` uses `curl` and the `aws`
+program of the runner.
+
+The token is for one bucket, and it writes through R2's S3 interface. Cloudflare's own API refuses such a token for
+objects ("Authentication error", measured on 15 December 2026), so wrangler cannot upload with it. Its S3 key is the
+id of the token, and its S3 secret is the SHA-256 of the token value; the script works both out from the one secret. A build of a pull request and a build of another branch cannot use
 the environment.
 
 A second run of `setup.sh` changes nothing. A repository with no `DEPLOYMENT` variable builds and checks its images

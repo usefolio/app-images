@@ -95,14 +95,7 @@ jobs:
           merge-multiple: true
           path: out
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      # The exact wrangler of infra/package-lock.json, with no install script. No secret is in this step.
-      - name: Install wrangler
-        run: npm ci --ignore-scripts --no-audit --no-fund --prefix infra
-
+      # The script uses only curl and the aws program of the runner: this job installs nothing.
       - name: Put the images into the bucket and read them through the host
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
