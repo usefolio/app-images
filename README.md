@@ -10,8 +10,8 @@ it, and it does not depend on an unkernel release.
 
 | Path | What it is |
 | --- | --- |
-| `apps/<app>/app.json` | The base, the start command, the port, the memory, and the check of the app |
-| `apps/<app>/install.sh` | The install steps. They run as root in the new root. |
+| `apps/<app>/app.json` | The base of the tools root, the start command, the port, the memory, and the check of the app |
+| `apps/<app>/Dockerfile` | The root of the app: a base fixed by its digest, each package fixed by its version, the install steps. The same file gives an OCI image. |
 | `apps/<app>/package.json`, `package-lock.json` | The npm packages of the app. The lock file fixes each version. |
 | `tools/build-image.sh` | Builds the image of one app |
 | `tools/build-mkfs.sh` | Compiles `mkfs.erofs` with zstd (unkernel reads erofs with zstd or LZMA) |
@@ -28,7 +28,7 @@ it, and it does not depend on an unkernel release.
 
 ## Build an image
 
-On Linux on arm64, as root, with `python3` and `curl`:
+On Linux on arm64, as root, with Docker (with buildx), `python3` and `curl`:
 
 ```sh
 sudo sh tools/build-image.sh hyperframes /tmp/work
@@ -52,7 +52,7 @@ app's server as `app.json` says. It passes when the server answers the expected 
 
 For each app, on each change:
 
-1. Two builds of the same commit give the same bytes.
+1. Two builds of the same commit give the same bytes, the second one with the clock one day later.
 2. The image starts in unkernel with no network, and the app's server answers.
 
 The workflow keeps the image as a build file, with the name `<app>-<first 16 characters of its SHA-256>.erofs`. The
@@ -93,7 +93,8 @@ The file system has the label `kwroot`.
 
 ## Add an app
 
-1. Make `apps/<app>/` with `app.json` and `install.sh`. Copy the form of `apps/hyperframes/`.
-2. Take the SHA-256 of the base from Alpine's release page.
+1. Make `apps/<app>/` with `app.json` and a `Dockerfile`. Copy the form of `apps/hyperframes/`.
+2. Take the SHA-256 of the base of the tools root from Alpine's release page, the digest of the Dockerfile's base from
+   `docker buildx imagetools inspect alpine:<version>`, and the version of each Alpine package from Alpine's index.
 3. Give the image a UUID of its own.
 4. Add the app's name to the list in `.github/workflows/build.yml`.

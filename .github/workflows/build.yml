@@ -23,10 +23,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build the image two times
+      # The second build runs with the clock of the runner one day later: a file with the day of the build in it
+      # (as /etc/shadow had) gives other bytes. The clock goes back before the next steps.
+      - name: Build the image two times, the second one a day later
         run: |
           sudo sh tools/build-image.sh "$APP" "$RUNNER_TEMP/work" a
+          sudo date -s "+1 day"
+          set +e
           sudo sh tools/build-image.sh "$APP" "$RUNNER_TEMP/work" b
+          code=$?
+          sudo date -s "-1 day"
+          exit $code
 
       - name: The two builds have the same bytes
         run: |
