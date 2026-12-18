@@ -15,7 +15,9 @@ it, and it does not depend on an unkernel release.
 | `apps/<app>/package.json`, `package-lock.json` | The npm packages of the app. The lock file fixes each version. |
 | `tools/build-image.sh` | Builds the image of one app |
 | `tools/build-mkfs.sh` | Compiles `mkfs.erofs` with zstd (unkernel reads erofs with zstd or LZMA) |
-| `tools/boot-check.mjs` | Starts an image in unkernel with no network and asks the app's server for one page |
+| `tools/make-erofs.sh` | Makes the erofs file system of a root and writes unkernel's distro header: the whole image in one streaming request at the open |
+| `tools/add-compile-cache.sh` | Puts a Node.js compile cache (`app.json` `start.compileCache`) into the root of a build and makes the image again |
+| `tools/boot-check.mjs` | Starts an image in unkernel with no network and asks the app's server for one page; with `--compile-cache`, also makes the compile cache of the server's start |
 | `tools/guest/inittab` | The start table that unkernel needs in an image |
 | `tools/upload.sh` | Puts the files of a build into the bucket of a deployment and reads them back through its host |
 | `infra/` | The record of the infrastructure of a deployment (a bucket, its CORS rule, its host), and the scripts that make it and check it: [`infra/README.md`](infra/README.md) |
@@ -53,7 +55,10 @@ app's server as `app.json` says. It passes when the server answers the expected 
 For each app, on each change:
 
 1. Two builds of the same commit give the same bytes, the second one with the clock one day later.
-2. The image starts in unkernel with no network, and the app's server answers.
+2. For an app with `start.compileCache`: one start of its server in unkernel makes a Node.js compile cache, and the
+   image is made again with it (−3.5 s of the HyperFrames Studio's start in a browser). The record names the hash of
+   the image before the cache (`baseSha256`), which two builds give, and the hash of the final image (`sha256`).
+3. The image starts in unkernel with no network, and the app's server answers.
 
 The workflow keeps the image as a build file, with the name `<app>-<first 16 characters of its SHA-256>.erofs`. The
 SHA-256 is the identity of an image.

@@ -44,10 +44,31 @@ jobs:
         with:
           node-version: 24
 
+      - name: The tools of the check
+        run: cd tools && npm ci --no-audit --no-fund
+
+      # An app with `start.compileCache` (Node.js): one start of its server in unkernel makes the cache, and the image
+      # is made again with it. The base images above have the same bytes; a cache is the result of a run, so the final
+      # images of the two builds are compared, and a difference is reported, not a failure. The record names both hashes.
+      - name: The compile cache of the app's start
+        run: |
+          set -o pipefail
+          sha256sum "$RUNNER_TEMP/work/a.erofs" | cut -d' ' -f1 > "$RUNNER_TEMP/base.sha256"
+          if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("start", {}).get("compileCache") else 1)' "apps/$APP/app.json"; then
+            for build in a b; do
+              node --experimental-wasm-jspi tools/boot-check.mjs "$APP" "$RUNNER_TEMP/work/$build.erofs" --compile-cache "$RUNNER_TEMP/work/$build.cache.tar" | tee "$RUNNER_TEMP/cache-$build.txt"
+              sudo sh tools/add-compile-cache.sh "$APP" "$RUNNER_TEMP/work" "$build" "$RUNNER_TEMP/work/$build.cache.tar"
+            done
+            if cmp -s "$RUNNER_TEMP/work/a.erofs" "$RUNNER_TEMP/work/b.erofs"; then
+              echo "The two images with their compile caches have the same bytes."
+            else
+              echo "::notice::The two compile caches differ, so the two final images differ. The base images have the same bytes ($(cat "$RUNNER_TEMP/base.sha256"))."
+            fi
+          fi
+
       - name: The image starts in unkernel with no network, and the app answers
         run: |
           set -o pipefail
-          cd tools && npm ci --no-audit --no-fund && cd ..
           node --experimental-wasm-jspi tools/boot-check.mjs "$APP" "$RUNNER_TEMP/work/a.erofs" | tee "$RUNNER_TEMP/check.txt"
 
       - name: Name the image by its hash
@@ -58,15 +79,17 @@ jobs:
           mkdir -p out
           cp "$RUNNER_TEMP/work/a.erofs" "out/$file"
           cp "$RUNNER_TEMP/work/a.packages" "out/$APP.packages"
-          python3 - "$sha" "$file" "$APP" "$RUNNER_TEMP/check.txt" > "out/$APP.json" <<'EOF'
+          python3 - "$sha" "$file" "$APP" "$RUNNER_TEMP/check.txt" "$(cat "$RUNNER_TEMP/base.sha256")" > "out/$APP.json" <<'EOF'
           import json, os, sys
-          sha, file, app, check = sys.argv[1:5]
+          sha, file, app, check, base = sys.argv[1:6]
           spec = json.load(open(f"apps/{app}/app.json"))
           line = next(l for l in open(check) if l.startswith("{"))
           print(json.dumps({
               "app": app,
               "file": file,
               "sha256": sha,
+              # The image before the compile cache: two builds give these bytes (the same as sha256 with no cache).
+              "baseSha256": base,
               "size": os.path.getsize(f"out/{file}"),
               "commit": os.environ.get("GITHUB_SHA", ""),
               "guest": spec["guest"],
