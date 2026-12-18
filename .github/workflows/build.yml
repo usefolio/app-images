@@ -56,8 +56,8 @@ jobs:
           sha256sum "$RUNNER_TEMP/work/a.erofs" | cut -d' ' -f1 > "$RUNNER_TEMP/base.sha256"
           if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("start", {}).get("compileCache") else 1)' "apps/$APP/app.json"; then
             for build in a b; do
-              node --experimental-wasm-jspi tools/boot-check.mjs "$APP" "$RUNNER_TEMP/work/$build.erofs" --compile-cache "$RUNNER_TEMP/work/$build.cache.tar" | tee "$RUNNER_TEMP/cache-$build.txt"
-              sudo sh tools/add-compile-cache.sh "$APP" "$RUNNER_TEMP/work" "$build" "$RUNNER_TEMP/work/$build.cache.tar"
+              node --experimental-wasm-jspi tools/boot-check.mjs "$APP" "$RUNNER_TEMP/work/$build.erofs" --compile-cache "$RUNNER_TEMP/$build.cache.tar" | tee "$RUNNER_TEMP/cache-$build.txt"
+              sudo sh tools/add-compile-cache.sh "$APP" "$RUNNER_TEMP/work" "$build" "$RUNNER_TEMP/$build.cache.tar"
             done
             if cmp -s "$RUNNER_TEMP/work/a.erofs" "$RUNNER_TEMP/work/b.erofs"; then
               echo "The two images with their compile caches have the same bytes."
