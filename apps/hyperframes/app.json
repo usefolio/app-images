@@ -24,8 +24,12 @@
       "HYPERFRAMES_NO_UPDATE_CHECK": "1",
       "HYPERFRAMES_SKIP_SKILLS": "1",
       "HYPERFRAMES_NO_OPTIONAL_INSTALL": "1",
-      "HYPERFRAMES_NO_AUTO_INSTALL": "1"
+      "HYPERFRAMES_NO_AUTO_INSTALL": "1",
+      "NODE_COMPILE_CACHE": "/opt/app/.node-compile-cache"
     }
+  },
+  "start": {
+    "compileCache": "/opt/app/.node-compile-cache"
   },
   "check": {
     "prepare": "hyperframes init demo --example blank --non-interactive --skip-skills",

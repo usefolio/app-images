@@ -70,14 +70,6 @@ mkdir -p "$ROOT/workspace"
 enter "$ROOT" 'apk info -v 2>/dev/null | sort' > "$WORK/$NAME.packages"
 rm -rf "$ROOT/etc/resolv.conf" "$ROOT/var/log/apk.log" "$ROOT/var/cache/apk"/* "$ROOT/tmp"/* "$ROOT/root/.ash_history"
 
-# 6. The file system: zstd, one fixed time for each file, one fixed UUID, the label that unkernel looks for.
-mkdir -p "$WORK/tools/mnt/src"
-mount --bind "$ROOT" "$WORK/tools/mnt/src"; mount --bind /dev "$WORK/tools/dev"
-set +e
-chroot "$WORK/tools" /out/mkfs.erofs -zzstd,level=12 -C131072 -Efragments -L kwroot -T "$TIME" --all-time -U "$UUID" "/$NAME.erofs" /mnt/src > "$WORK/$NAME.mkfs.log" 2>&1
-code=$?
-set -e
-umount "$WORK/tools/dev"; umount "$WORK/tools/mnt/src"
-[ $code = 0 ] || { tail -20 "$WORK/$NAME.mkfs.log" >&2; exit $code; }
-mv "$WORK/tools/$NAME.erofs" "$WORK/$NAME.erofs"; chmod 644 "$WORK/$NAME.erofs"
-echo "$(sha256sum "$WORK/$NAME.erofs" | cut -d' ' -f1)  $(stat -c %s "$WORK/$NAME.erofs") bytes  $WORK/$NAME.erofs"
+# 6. The file system and unkernel's distro header (tools/make-erofs.sh). The root stays: tools/add-compile-cache.sh
+#    adds a file to it and makes the file system again.
+sh "$HERE/tools/make-erofs.sh" "$APP" "$WORK" "$NAME"
