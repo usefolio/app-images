@@ -18,8 +18,9 @@ it, and it does not depend on an unkernel release.
 | `tools/make-erofs.sh` | Makes the erofs file system of a root and writes unkernel's distro header: the whole image in one streaming request at the open |
 | `tools/add-compile-cache.sh` | Puts a Node.js compile cache (`app.json` `start.compileCache`) into the root of a build and makes the image again |
 | `tools/boot-check.mjs` | Starts an image in unkernel with no network and asks the app's server for one page; with `--compile-cache`, also makes the compile cache of the server's start |
+| `tools/snapshot.mjs`, `tools/browser/worker.mjs` | The profile, the snapshot and the gate of an image in Chromium, Firefox and WebKit (see "The snapshot") |
 | `tools/guest/inittab` | The start table that unkernel needs in an image |
-| `tools/upload.sh` | Puts the files of a build into the bucket of a deployment and reads them back through its host |
+| `tools/upload.sh` | Puts the files of a build (an image, a snapshot) into the bucket of a deployment and reads them back through its host |
 | `infra/` | The record of the infrastructure of a deployment (a bucket, its CORS rule, its host), and the scripts that make it and check it: [`infra/README.md`](infra/README.md) |
 
 ## The apps
@@ -59,6 +60,7 @@ For each app, on each change:
    image is made again with it (−3.5 s of the HyperFrames Studio's start in a browser). The record names the hash of
    the image before the cache (`baseSha256`), which two builds give, and the hash of the final image (`sha256`).
 3. The image starts in unkernel with no network, and the app's server answers.
+4. The profile, the snapshot and the gate in browsers (the job `snapshot`; see "The snapshot").
 
 The workflow keeps the image as a build file, with the name `<app>-<first 16 characters of its SHA-256>.erofs`. The
 SHA-256 is the identity of an image.
@@ -75,6 +77,40 @@ image with a `Range` request. [`infra/README.md`](infra/README.md) has each thin
 make it again with other names.
 
 A repository with no `DEPLOYMENT` variable (a fork, for example) builds and checks its images and puts them nowhere.
+
+## The snapshot
+
+The app runner of Folio starts an app's server in the person's browser tab. For a server with a slow start, it
+restores a saved guest (a snapshot) in which the server already runs. `tools/snapshot.mjs` makes the snapshot of an
+image and checks it, with the image in unkernel in real browsers (Playwright), on a page with no cross-origin isolation
+(as the File Browser), and with no network:
+
+```sh
+cd tools && npm ci && npx playwright install chromium firefox webkit && cd ..
+node tools/snapshot.mjs hyperframes /tmp/work/hyperframes.erofs --out /tmp/snapshot
+```
+
+1. **The profile** (Chromium): five cold starts; `startMs` is their median time from the start command to the first
+   answer of the check's path.
+2. **The snapshot**, only when `startMs` is above `snapshot.thresholdMs` of `app.json`: a cold start, the app's smoke
+   steps (`app.json` `smoke`), no file cache (`drop_caches`), then unkernel's snapshot with gzip.
+3. **The gate**, in Chromium, Firefox and WebKit: a cold start within `budget.startMs` and `budget.memoryMiB`, the smoke
+   steps, and a restore of the snapshot that answers within 10 s and passes the smoke steps again. The snapshot is at
+   most `budget.snapshotMiB`. A failure ends the run with no file.
+
+The guest of the snapshot has the mounts of the runner: `/workspace` (empty here) and `/project`, with the project of
+the check (`check.prepare`). The server starts in `/project`, as the runner starts it (rules UE-67 and UK-15 of Folio).
+The runner restores the snapshot with the person's folder at `/project`, and gives the guest a file event for each file.
+
+The files: `<app>-<sha16>-<unkernel version>.snapshot` (gzip) and its record `<…>.snapshot.json` (the SHA-256, the
+size, the kernel's fingerprint, the start that made it (`made`), the profile and the gate). A snapshot is of one kernel
+build, so of one unkernel version: the version of `tools/package.json`, which is the version of the runner. The runner
+restores a snapshot only for its own unkernel version and for the start of its launch (`--check-record` checks that the
+record names the start of `app.json`); else it starts the server cold.
+
+**After a change of the unkernel version** (the same change as in the runner of Folio): run the workflow `snapshot` by
+hand with the names of the images (for example `hyperframes-b9405de4299891ed`). It makes and checks a snapshot of each
+image for the new version and puts it into the bucket. The images stay.
 
 ## The same commit, the same bytes
 

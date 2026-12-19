@@ -2,9 +2,13 @@
   "name": "app-images-tools",
   "private": true,
   "type": "module",
-  "description": "The check that starts an image in unkernel.",
-  "engines": { "node": ">=24.20" },
+  "description": "The check that starts an image in unkernel, and the profile, snapshot and gate in browsers.",
+  "engines": {
+    "node": ">=24.20"
+  },
   "dependencies": {
-    "unkernel": "0.3.0-261211-8c60aa6"
+    "unkernel": "0.3.0-261211-8c60aa6",
+    "esbuild": "0.27.0",
+    "playwright": "1.66.0"
   }
 }

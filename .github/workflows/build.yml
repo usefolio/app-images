@@ -106,13 +106,63 @@ jobs:
           path: out/
           if-no-files-found: error
 
+  # Stages 2 and 3 of the fast-open design of Folio: the profile of the image in a browser, its snapshot when its start is
+  # slower than the threshold of app.json, and the gate in Chromium, Firefox and WebKit (tools/snapshot.mjs). It runs no
+  # step as root and has no secret.
+  snapshot:
+    name: snapshot (${{ matrix.app }})
+    needs: image
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [hyperframes]
+    env:
+      APP: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.app }}-image
+          path: image
+
+      - name: The tools and the three browsers
+        run: |
+          cd tools && npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox webkit
+
+      - name: The profile, the snapshot and the gate
+        run: node tools/snapshot.mjs "$APP" image/"$APP"-*.erofs --out snapshot
+
+      # The runner restores a snapshot only for the start that made it. A record with another start command fails.
+      - name: The record of the snapshot names the start of app.json, and another start fails
+        run: |
+          for record in snapshot/*.snapshot.json; do
+            [ -f "$record" ] || continue
+            node tools/snapshot.mjs --check-record "$APP" "$record"
+            python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); r["made"]["server"]["command"]+=" --changed"; json.dump(r, open(sys.argv[2], "w"))' "$record" "$RUNNER_TEMP/changed.json"
+            if node tools/snapshot.mjs --check-record "$APP" "$RUNNER_TEMP/changed.json"; then echo "FAIL a changed start command passed the check"; exit 1; fi
+            echo "PASS a changed start command fails the check"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-snapshot
+          path: snapshot/
+          if-no-files-found: error
+
   # Only a build of main puts an image into the bucket, and only in a repository with a deployment
   # (infra/README.md). This job is apart from the build on purpose: the build runs the install steps of an app as
   # root, and it must never have the token. This job starts on a new runner, runs no step of an app, and has the
   # secrets of the environment `images`, which only the branch main can use.
   publish:
     name: put the images into the bucket
-    needs: image
+    needs: [image, snapshot]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOYMENT != ''
     runs-on: ubuntu-24.04
     environment: images
@@ -122,6 +172,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: '*-image'
+          merge-multiple: true
+          path: out
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-snapshot'
           merge-multiple: true
           path: out
 

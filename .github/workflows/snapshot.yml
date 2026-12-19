@@ -1,0 +1,85 @@
+name: snapshot
+
+# The snapshots of images that are in the bucket, for the unkernel version of tools/package.json. Run it after a change of
+# that version (the same version as the app runner of Folio): a snapshot is of one kernel build, and the runner opens an
+# image with no snapshot of its own version cold. The images stay; only the new snapshot files go into the bucket.
+on:
+  workflow_dispatch:
+    inputs:
+      images:
+        description: 'The images, with spaces between them: <app>-<sha16> (for example hyperframes-b9405de4299891ed)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    name: snapshot
+    runs-on: ubuntu-24.04
+    if: vars.DEPLOYMENT != ''
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: The tools and the three browsers
+        run: |
+          cd tools && npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox webkit
+
+      # Each image from the host, checked against the SHA-256 that its record names; then the profile, the snapshot and
+      # the gate (tools/snapshot.mjs), and the check of the record.
+      - name: The snapshot of each image
+        env:
+          IMAGES: ${{ inputs.images }}
+          DEPLOYMENT: ${{ vars.DEPLOYMENT }}
+        run: |
+          set -eu
+          . "infra/$DEPLOYMENT.env"
+          mkdir -p image snapshot
+          for name in $IMAGES; do
+            case "$name" in *[!a-z0-9-]*|"") echo "FAIL not an image name: $name"; exit 1 ;; esac
+            app=${name%-*}
+            [ -f "apps/$app/app.json" ] || { echo "FAIL no app $app"; exit 1; }
+            curl -sSf -m 600 -o "image/$name.erofs" "https://$HOST/$name.erofs"
+            curl -sSf -m 60 -o "image/$name.json" "https://$HOST/$name.json"
+            want=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "image/$name.json")
+            have=$(sha256sum "image/$name.erofs" | cut -d' ' -f1)
+            [ "$want" = "$have" ] || { echo "FAIL $name.erofs has the SHA-256 $have, its record $want"; exit 1; }
+            case "$have" in "${name##*-}"*) ;; *) echo "FAIL $name: the name does not have the start of $have"; exit 1 ;; esac
+            node tools/snapshot.mjs "$app" "image/$name.erofs" --out snapshot
+            for record in snapshot/"$name"-*.snapshot.json; do
+              if [ -f "$record" ]; then node tools/snapshot.mjs --check-record "$app" "$record"; fi
+            done
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshots
+          path: snapshot/
+          if-no-files-found: error
+
+  # As the publish job of build.yml: a new runner, no step of an app, the secrets of the environment `images`.
+  publish:
+    name: put the snapshots into the bucket
+    needs: snapshot
+    if: github.ref == 'refs/heads/main' && vars.DEPLOYMENT != ''
+    runs-on: ubuntu-24.04
+    environment: images
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: snapshots
+          path: out
+
+      - name: Put the snapshots into the bucket and read them through the host
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOYMENT: ${{ vars.DEPLOYMENT }}
+        run: sh tools/upload.sh "infra/$DEPLOYMENT.env" out
