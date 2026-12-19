@@ -175,11 +175,26 @@ jobs:
           merge-multiple: true
           path: out
 
+      # The snapshot job's files go to their own folder; only snapshot files and their records go on, and a name that
+      # is there already fails.
       - uses: actions/download-artifact@v4
         with:
           pattern: '*-snapshot'
           merge-multiple: true
-          path: out
+          path: snapshots
+
+      - name: The snapshot files only
+        run: |
+          set -eu
+          for file in snapshots/*; do
+            [ -f "$file" ] || continue
+            name=$(basename "$file")
+            case "$name" in
+              *.snapshot|*.snapshot.json) [ ! -e "out/$name" ] || { echo "FAIL $name is there already"; exit 1; }; cp "$file" "out/$name" ;;
+              *.profile.json) ;;
+              *) echo "FAIL the snapshot job made $name"; exit 1 ;;
+            esac
+          done
 
       # The script uses only curl and the aws program of the runner: this job installs nothing.
       - name: Put the images into the bucket and read them through the host
