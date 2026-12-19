@@ -1,7 +1,8 @@
 #!/bin/sh
 # Puts the files of one build into the bucket of a deployment, and checks them through the host of the bucket.
 #
-#   sh tools/upload.sh infra/<brand>.env <folder with <app>-<hash>.erofs, <app>.json and <app>.packages>
+#   sh tools/upload.sh infra/<brand>.env <folder with <app>-<hash>.erofs, <app>.json and <app>.packages, and/or
+#                                         <app>-<hash>-<unkernel version>.snapshot with its .snapshot.json>
 #
 # A file of the bucket never changes: the name of an image has the start of its SHA-256. An image that is there
 # with the same bytes is left as it is. An image that is there with other bytes fails the run.
@@ -80,4 +81,30 @@ for image in "$out"/*.erofs; do
   [ "$status" = 200 ] && [ "$(sha "$tmp/got")" = "$want" ] || { echo "FAIL $name.erofs: the host does not give the bytes of the build (status $status)" >&2; exit 1; }
   echo "PASS $name.erofs put; https://$HOST/$name.erofs gives the SHA-256 $want"
 done
-[ "$found" = 1 ] || { echo "FAIL no image in $out" >&2; exit 1; }
+
+# A snapshot (tools/snapshot.mjs): the file, then its record. The runner of Folio reads the record first, so a record at
+# the host has its file. The record names the SHA-256 of the file.
+for snap in "$out"/*.snapshot; do
+  [ -f "$snap" ] || continue
+  found=1
+  name=$(basename "$snap")
+  record="$snap.json"
+  [ -f "$record" ] || { echo "FAIL $name has no record $name.json" >&2; exit 1; }
+  want=$(sha "$snap")
+  grep -q "\"sha256\": \"$want\"" "$record" || { echo "FAIL $name.json does not name the SHA-256 $want of $name" >&2; exit 1; }
+  image=$(tr -d ' \n' < "$record" | sed -n 's/.*"image":{"sha256":"\([0-9a-f]\{16\}\).*/\1/p')
+  case "$name" in *-"$image"-*) ;; *) echo "FAIL $name: the name does not have the start of the SHA-256 of its image" >&2; exit 1 ;; esac
+
+  status=$(fetch "$name")
+  if [ "$status" = 200 ]; then
+    if [ "$(sha "$tmp/got")" = "$want" ]; then echo "PASS $name is there with the same bytes"; continue; fi
+    echo "FAIL $name is there with other bytes" >&2; exit 1
+  fi
+  [ "$status" = 404 ] || { echo "FAIL $name: the host answers $status" >&2; exit 1; }
+  put "$snap" "$name" application/octet-stream
+  put "$record" "$name.json" application/json
+  status=$(fetch "$name")
+  [ "$status" = 200 ] && [ "$(sha "$tmp/got")" = "$want" ] || { echo "FAIL $name: the host does not give the bytes of the build (status $status)" >&2; exit 1; }
+  echo "PASS $name put; https://$HOST/$name gives the SHA-256 $want"
+done
+[ "$found" = 1 ] || { echo "FAIL no image and no snapshot in $out" >&2; exit 1; }

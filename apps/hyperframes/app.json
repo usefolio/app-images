@@ -17,7 +17,9 @@
   "server": {
     "command": "hyperframes preview --port 3002 --no-open --foreground --no-proxy --no-browser-gpu",
     "port": 3002,
-    "stateDirs": [".hyperframes"],
+    "stateDirs": [
+      ".hyperframes"
+    ],
     "env": {
       "HYPERFRAMES_NO_TELEMETRY": "1",
       "DO_NOT_TRACK": "1",
@@ -37,5 +39,25 @@
     "path": "/",
     "status": 200,
     "withinSeconds": 120
-  }
+  },
+  "budget": {
+    "startMs": 60000,
+    "memoryMiB": 700,
+    "snapshotMiB": 70
+  },
+  "snapshot": {
+    "thresholdMs": 8000
+  },
+  "smoke": [
+    {
+      "path": "/",
+      "status": 200,
+      "contains": "<title>HyperFrames Studio</title>"
+    },
+    {
+      "path": "/api/projects",
+      "status": 200,
+      "contains": "\"dir\":\"/project\""
+    }
+  ]
 }
