@@ -109,10 +109,11 @@ const handlers = {
     }
     // The start of the runner (UE-10): the account of the image, a daemon with no pipe, in FOLIO_LAUNCH_DIR.
     const started = performance.now();
-    const run = await exec(`${env} export FOLIO_LAUNCH_DIR=/project; . /etc/profile 2>/dev/null; cd -- "$FOLIO_LAUNCH_DIR" || exit 71; (setsid nohup sh -c ${quote(server.command)} > /tmp/app.log 2>&1 < /dev/null &); echo started`);
+    // The same line as the runner's (UE-10, UE-12): the log and the exit file of the runner, which it reads after a restore.
+    const run = await exec(`${env} export FOLIO_LAUNCH_DIR=/project; . /etc/profile 2>/dev/null; cd -- "$FOLIO_LAUNCH_DIR" || exit 71; rm -f /tmp/folio-app.exit; (setsid nohup sh -c 'sh -c "$1"; echo $? > /tmp/folio-app.exit' sh ${quote(server.command)} > /tmp/folio-app.log 2>&1 < /dev/null &); echo started`);
     if (run.exitCode !== 0) throw new Error(`the start command: ${run.text}`);
     const startMs = await firstAnswer(server.port, check.path, started, check.withinSeconds * 1000);
-    if (!startMs) throw new Error(`the server did not answer in ${check.withinSeconds} s: ${(await exec('tail -20 /tmp/app.log')).text}`);
+    if (!startMs) throw new Error(`the server did not answer in ${check.withinSeconds} s: ${(await exec('tail -20 /tmp/folio-app.log')).text}`);
     const memory = await exec("free -m | awk '/^Mem:/ {print $3}'");
     const stats = vm.stats?.() ?? {};
     return { ...booted, account, links: links.trim(), startMs, guestUsedMiB: Number(memory.text) || null, imageBytesRead: stats.block?.bytesRead ?? null };
